@@ -14,7 +14,13 @@ async function execute(command) {
   if (action === "get_tab_info") {
     const [{result}] = await chrome.scripting.executeScript({
       target:{tabId:tab.id},
-      func:()=>({title:document.title,url:location.href,text:(document.body?.innerText||"").slice(0,4000)})
+      func:()=>{
+        let text = (document.body?.innerText || "").slice(0,4000);
+        // Do not expose temporary pairing codes or obvious secrets in page text.
+        text = text.replace(/(pair(?:ing)?\\s*code\\s*[:：]\\s*)\\d{4,8}/gi, "$1[REDACTED]");
+        text = text.replace(/(admin[_ -]?token\\s*[:：]\\s*)[^\\s]+/gi, "$1[REDACTED]");
+        return {title:document.title,url:location.href,text};
+      }
     });
     return result;
   }
