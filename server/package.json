@@ -1,0 +1,12 @@
+{
+  "name": "kiwi-remote-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Authenticated browser bridge for compatible Android extensions",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
