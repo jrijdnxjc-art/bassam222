@@ -33,9 +33,21 @@ function token(req) {
   return h.startsWith("Bearer ") ? h.slice(7) : "";
 }
 function admin(req) { return token(req) === ADMIN_TOKEN; }
+function signDeviceId(id) {
+  return crypto.createHmac("sha256", ADMIN_TOKEN).update("kiwi-device:" + id).digest("hex");
+}
 function device(req) {
   const t = token(req);
-  return [...devices.entries()].find(([, d]) => d.token === t)?.[0] || null;
+  const split = t.split(".");
+  if (split.length !== 2) return null;
+  const [id, signature] = split;
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f]{64}$/i.test(signature)) return null;
+  const expected = signDeviceId(id);
+  const a = Buffer.from(signature, "hex");
+  const b = Buffer.from(expected, "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (!devices.has(id)) devices.set(id, { token: t, name: "Android browser", last_seen: 0 });
+  return id;
 }
 function serveStatic(res, file, type) {
   fs.readFile(path.join(__dirname, "public", file), (err, data) => {
@@ -63,7 +75,7 @@ const server = http.createServer(async (req, res) => {
       if (!expiry || expiry < Date.now()) { pairings.delete(code); return json(res, 400, { error: "Invalid or expired pairing code" }); }
       pairings.delete(code);
       const id = crypto.randomUUID();
-      const deviceToken = crypto.randomBytes(32).toString("hex");
+      const deviceToken = id + "." + signDeviceId(id);
       devices.set(id, { token: deviceToken, name: String(body.name || "Android browser").slice(0,80), last_seen: Date.now() });
       return json(res, 200, { device_id: id, device_token: deviceToken });
     }
