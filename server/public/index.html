@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiwi Remote Bridge</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#10131a;color:#eef2f8}body{max-width:720px;margin:32px auto;padding:0 16px}h1{font-size:25px}.card{background:#1a202b;border:1px solid #303a4a;border-radius:14px;padding:18px;margin:14px 0}input,select,button{font:inherit;border-radius:9px;padding:11px;border:1px solid #46536a;background:#0e131c;color:#fff;width:100%;box-sizing:border-box;margin:6px 0}button{background:#2563eb;border:0;font-weight:650}button:disabled{opacity:.5}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.muted{color:#a9b5c7;font-size:13px}.result{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body>
+<h1>Kiwi Remote Bridge</h1><p class="muted">Private browser-control dashboard. Use HTTPS and keep your admin token secret.</p>
+<div class="card"><h3>1. Connect</h3><input id="token" type="password" placeholder="ADMIN_TOKEN"><button id="save">Unlock dashboard</button><button id="pair" disabled>Generate one-time pairing code</button><p id="paircode" class="result"></p><p id="status" class="muted"></p></div>
+<div class="card"><h3>2. Browser actions</h3><select id="action"><option value="get_tab_info">Read active tab info</option><option value="navigate">Navigate to URL</option><option value="click">Click CSS selector</option><option value="type_text">Type ordinary text</option><option value="scroll">Scroll page</option></select><input id="value" placeholder="URL / CSS selector / text (as applicable)"><div class="row"><button id="run" disabled>Run action</button><button id="refresh" disabled>Refresh status</button></div><p id="output" class="result"></p></div>
+<script>
+let adminToken="";
+const el=id=>document.getElementById(id);
+const headers=()=>({"content-type":"application/json","authorization":"Bearer "+adminToken});
+el("save").onclick=()=>{adminToken=el("token").value.trim();if(adminToken.length<32){el("status").textContent="Token must be at least 32 characters.";return;}el("pair").disabled=false;el("run").disabled=false;el("refresh").disabled=false;el("status").textContent="Dashboard unlocked in this tab only.";refresh();};
+async function refresh(){if(!adminToken)return;try{const r=await fetch("/api/admin/status",{headers:headers()});const j=await r.json();el("status").textContent=JSON.stringify(j,null,2);}catch(e){el("status").textContent=e.message;}}
+el("refresh").onclick=refresh;
+el("pair").onclick=async()=>{const r=await fetch("/api/admin/pair-code",{method:"POST",headers:headers(),body:"{}"});const j=await r.json();el("paircode").textContent=r.ok?"Pair code: "+j.code+" (expires in 5 minutes)":j.error;};
+el("run").onclick=async()=>{const action=el("action").value,value=el("value").value;let params={};if(action==="navigate")params.url=value;else if(action==="click")params.selector=value;else if(action==="type_text")params.text=value;else if(action==="scroll")params.direction=value||"down";const r=await fetch("/api/admin/command",{method:"POST",headers:headers(),body:JSON.stringify({action,params})});const j=await r.json();if(!r.ok){el("output").textContent=j.error;return;}el("output").textContent="Queued "+j.command_id+"; waiting for paired browser...";setTimeout(async()=>{const q=await fetch("/api/admin/result?id="+encodeURIComponent(j.command_id),{headers:headers()});el("output").textContent=JSON.stringify(await q.json(),null,2);},2500);};
+</script></body></html>
